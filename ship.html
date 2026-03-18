@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<title>The Theseus Humanoid</title>
+	<style>
+		body { margin: 0; background: #1a1a1a; color: #eee; font-family: monospace; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; overflow: hidden; }
+		canvas { background: #000; box-shadow: 0 0 20px rgba(0,0,0,0.5); cursor: pointer; }
+		.stats { margin-top: 10px; text-align: center; }
+		#stalemate-string { color: #00ff00; font-weight: bold; letter-spacing: 2px; }
+	</style>
+</head>
+<body>
+	<div class="stats">
+		<div>GEN: <span id="gen-count">0</span> | MODE: TIC-TAC-TOE PARADOX</div>
+		<div id="stalemate-string">STALEMATE LOG: ...</div>
+	</div>
+	<canvas id="gameCanvas"></canvas>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const genDisplay = document.getElementById('gen-count');
+const logDisplay = document.getElementById('stalemate-string');
+
+const SIZE = 7; // Grid dimensions (X, Y, Z)
+const BOX_SIZE = 15;
+canvas.width = 600;
+canvas.height = 500;
+
+let grid = [];
+let generation = 0;
+let stalemateLog = [];
+
+// Initialize a 3D grid constrained to a "humanoid" shape
+function initGrid() {
+	generation = 0;
+	grid = Array(SIZE).fill().map(() => Array(SIZE).fill().map(() => Array(SIZE).fill(0)));
+	for (let x = 0; x < SIZE; x++) {
+		for (let y = 0; y < SIZE; y++) {
+			for (let z = 0; z < SIZE; z++) {
+				const isTorso = (x > 3 && x < 8 && y > 3 && y < 9 && z > 4 && z < 7);
+				const isHead = (x > 4 && x < 7 && y > 1 && y < 4 && z > 4 && z < 7);
+				const isLegs = (x > 3 && x < 8 && y > 8 && y < 12 && (x < 5 || x > 6) && z > 4 && z < 7);
+				if ((isTorso || isHead || isLegs) && Math.random() > 0.6) {
+					grid[x][y][z] = 1; // 1 = X (New)
+				}
+			}
+		}
+	}
+}
+
+function countNeighbors(x, y, z) {
+	let count = 0;
+	for (let i = -1; i <= 1; i++) {
+		for (let j = -1; j <= 1; j++) {
+			for (let k = -1; k <= 1; k++) {
+				if (i === 0 && j === 0 && k === 0) continue;
+				let nx = x + i, ny = y + j, nz = z + k;
+				if (nx >= 0 && nx < SIZE && ny >= 0 && ny < SIZE && nz >= 0 && nz < SIZE) {
+					if (grid[nx][ny][nz] > 0) count++;
+				}
+			}
+		}
+	}
+	return count;
+}
+
+function evolve() {
+	let next = JSON.parse(JSON.stringify(grid));
+	let changed = false;
+
+	for (let x = 0; x < SIZE; x++) {
+		for (let y = 0; y < SIZE; y++) {
+			for (let z = 0; z < SIZE; z++) {
+				let neighbors = countNeighbors(x, y, z);
+				if (grid[x][y][z] > 0) {
+					let nextVal = (neighbors >= 4 && neighbors <= 6) ? 2 : 0; // Survival turns X to O (2)
+					if (nextVal !== grid[x][y][z]) changed = true;
+					next[x][y][z] = nextVal;
+				} else {
+					if (neighbors === 5) { // Specific "Birth" density for 3D
+						next[x][y][z] = 1;
+						changed = true;
+					}
+				}
+			}
+		}
+	}
+
+	if (!changed || generation > 50) {
+		stalemateLog.push(generation);
+		if (stalemateLog.length > 10) stalemateLog.shift();
+		logDisplay.innerText = "STALEMATE LOG: " + stalemateLog.join("-");
+		initGrid();
+	} else {
+		grid = next;
+		generation++;
+		genDisplay.innerText = generation;
+	}
+}
+
+// Isometric Projection
+function project(x, y, z) {
+	const offsetX = canvas.width / 2;
+	const offsetY = canvas.height / 4;
+	return {
+		px: offsetX + (x - z) * BOX_SIZE,
+		py: offsetY + (x + z) * (BOX_SIZE / 2) + (y * BOX_SIZE)
+	};
+}
+
+function draw() {
+	ctx.clearRect(0, 0, canvas.width, canvas.height);
+	
+	// Sort rendering order to prevent overlapping issues (Back to Front)
+	for (let y = 0; y < SIZE; y++) {
+		for (let x = 0; x < SIZE; x++) {
+			for (let z = 0; z < SIZE; z++) {
+				if (grid[x][y][z] > 0) {
+					const {px, py} = project(x, y, z);
+					ctx.fillStyle = grid[x][y][z] === 1 ? '#8B4513' : '#FFFFFF'; // X vs O
+					ctx.strokeStyle = '#000';
+					
+					// Draw simple isometric cube face
+					ctx.beginPath();
+					ctx.moveTo(px, py);
+					ctx.lineTo(px + BOX_SIZE, py + BOX_SIZE / 2);
+					ctx.lineTo(px, py + BOX_SIZE);
+					ctx.lineTo(px - BOX_SIZE, py + BOX_SIZE / 2);
+					ctx.closePath();
+					ctx.fill();
+					ctx.stroke();
+				}
+			}
+		}
+	}
+}
+
+function loop() {
+	evolve();
+	draw();
+	setTimeout(loop, 150);
+}
+
+initGrid();
+loop();
+</script>
+</body>
+</html>
